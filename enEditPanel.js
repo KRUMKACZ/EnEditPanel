@@ -1,5 +1,5 @@
 (() => {
-  const version = 'v 18.12.26';
+  const version = 'v 18.12.26.2';
 
   if (!document.getElementById('en-edit-panel-styles')) {
     document.head.insertAdjacentHTML('beforeend',
@@ -73,6 +73,27 @@
 .buttonPanel .en-swatch:hover, .buttonPanel .en-swatch:focus {
     outline: 2px solid white;
 }
+.buttonPanel .en-tools:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    width: min(230px, 85vw);
+    max-height: 45vh;
+    overflow: auto;
+    gap: 0;
+}
+.buttonPanel .en-tools button {
+    background: transparent;
+    border: 0;
+    color: #e5f4e3;
+    text-align: left;
+    padding: 7px 10px;
+    cursor: pointer;
+    font: 14px/1.3 Arial, sans-serif;
+}
+.buttonPanel .en-tools button:hover, .buttonPanel .en-tools button:focus {
+    background: #205a2a;
+    color: white;
+}
 </style>`
     );
   }
@@ -95,6 +116,161 @@
     replaceText(textarea, () => template.replaceAll('$selection', () => selection));
     textarea.setSelectionRange(offset, offset + selection.length);
   }
+
+  function selected(field) {
+    return field.value.slice(field.selectionStart, field.selectionEnd);
+  }
+
+  function transform(field, fn) {
+    const start = field.selectionStart;
+    const value = fn(selected(field));
+    if (value == null) return;
+    replaceText(field, () => value);
+    field.setSelectionRange(start, start + value.length);
+  }
+
+  // Update only the opening tag. Keep the author's HTML and selection intact.
+  function alignedTag(tag, direction) {
+    const style = /\sstyle\s*=\s*(["'])(.*?)\1/is;
+    if (!style.test(tag)) return tag.slice(0, -1) + ` style="text-align: ${direction};">`;
+    return tag.replace(style, (_, quote, css) => {
+      const rest = css.replace(/(^|;)\s*text-align\s*:[^;]*/gi, '$1').trim().replace(/^;+|;+$/g, '');
+      return ` style=${quote}${rest ? rest + '; ' : ''}text-align: ${direction};${quote}`;
+    });
+  }
+
+  function align(field, direction) {
+    const { value, selectionStart: start, selectionEnd: end } = field;
+    const tags = /<\/?(p|h[1-6]|div|li|td|th|blockquote)\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+    const stack = [];
+    const changes = [];
+    for (const match of value.matchAll(tags)) {
+      const [tag, name] = match;
+      const at = match.index;
+      if (tag.startsWith('</')) {
+        const open = stack.at(-1);
+        if (!open || open.name !== name.toLowerCase()) continue;
+        stack.pop();
+        const inside = open.end <= start && end <= at;
+        const overlaps = start < at + tag.length && end > open.at;
+        if (overlaps && (!inside || !changes.length)) changes.push(open);
+      } else {
+        stack.push({ tag, name: name.toLowerCase(), at, end: at + tag.length });
+      }
+    }
+    if (!changes.length) {
+      applyTemplate(field, `<p style="text-align: ${direction};">$selection</p>`, 'ТЕКСТ');
+      return;
+    }
+    let from = start;
+    let to = end;
+    let output = value;
+    for (const item of changes.sort((a, b) => b.at - a.at)) {
+      const tag = alignedTag(item.tag, direction);
+      output = output.slice(0, item.at) + tag + output.slice(item.end);
+      const delta = tag.length - item.tag.length;
+      if (item.end <= start) from += delta;
+      if (item.end <= end) to += delta;
+    }
+    replaceText(field, () => output, 0, value.length);
+    field.setSelectionRange(from, to);
+  }
+
+  function lines(text) {
+    return text.split(/\r?\n|<br\s*\/?>/i).map(s => s.trim()).filter(Boolean);
+  }
+
+  function list(text, type) {
+    const items = lines(text || 'Пункт 1\nПункт 2');
+    return `<${type}>\n${items.map(s => '  <li>' + s + '</li>').join('\n')}\n</${type}>`;
+  }
+
+  function table(text) {
+    const rows = lines(text || 'Заголовок 1\tЗаголовок 2\nТекст\tТекст')
+      .map(row => row.split(/\t|\|/).map(cell => cell.trim()));
+    const width = Math.max(...rows.map(row => row.length));
+    const html = rows.map((row, i) => {
+      const tag = i ? 'td' : 'th';
+      const cells = Array.from({ length: width }, (_, j) =>
+        `<${tag} style="border:1px solid;padding:4px">${row[j] ?? ''}</${tag}>`);
+      return '  <tr>' + cells.join('') + '</tr>';
+    });
+    return '<table style="border-collapse:collapse">\n' + html.join('\n') + '\n</table>';
+  }
+
+  function clean(text) {
+    const template = document.createElement('template');
+    template.innerHTML = text;
+    const root = template.content;
+    root.querySelectorAll('script,style').forEach(node => node.remove());
+    root.querySelectorAll('br').forEach(node => node.replaceWith('\n'));
+    root.querySelectorAll('p,div,h1,h2,h3,h4,h5,h6,li,tr,blockquote').forEach(node => node.after('\n'));
+    root.querySelectorAll('td,th').forEach(node => node.after('\t'));
+    return root.textContent.replace(/\n+$/, '').replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  }
+
+  const formatting = [
+    ...['h1', 'h2', 'h3', 'p', 'sup', 'sub'].map((tag, i) => ({
+      title: ['Заголовок H1', 'Заголовок H2', 'Заголовок H3', 'Абзац', 'Верхний индекс', 'Нижний индекс'][i],
+      onclick: field => applyTemplate(field, `<${tag}>$selection</${tag}>`, 'ТЕКСТ'),
+    })),
+    { title: 'Разделитель', onclick: field => replaceText(field, () => '<hr>', field.selectionStart, field.selectionStart) },
+    { title: 'Маркированный список', onclick: field => transform(field, text => list(text, 'ul')) },
+    { title: 'Нумерованный список', onclick: field => transform(field, text => list(text, 'ol')) },
+    { title: 'Таблица из строк (Tab или |)', onclick: field => transform(field, table) },
+    { title: 'Переносы строк → <br>', onclick: field => transform(field, text =>
+      text.replace(/(<br\s*\/?>)?\r?\n/gi, '<br>\n')) },
+    { title: 'Очистить форматирование', onclick: field => transform(field, clean) },
+  ];
+
+  function gallery(field, width, mode) {
+    const input = selected(field) || prompt('Ссылка на изображение');
+    if (!input?.trim()) return;
+    const urls = lines(input);
+    if (urls.some(url => !/^(?:https?:\/\/|\/|\.\.?\/)[^\s<>"']+$/i.test(url))) {
+      alert('Укажите по одной ссылке на картинку в каждой строке.');
+      return;
+    }
+    const images = urls.map(url => {
+      const src = url.replace(/&(?!(?:amp|#\d+);)/g, '&amp;');
+      const img = `<img src="${src}" style="width:${width}%;max-width:100%;height:auto" alt="">`;
+      if (mode === 'caption') return `<figure>${img}<figcaption>Подпись</figcaption></figure>`;
+      if (mode === 'spoiler') return `<details><summary>Показать изображение</summary>${img}</details>`;
+      return `<a href="${src}" target="_blank" rel="noopener">${img}</a>`;
+    });
+    replaceText(field, () => '<div style="text-align:center">' + images.join('<br>\n') + '</div>');
+  }
+
+  const images = [
+    ...[25, 50, 75, 100].map(width => ({
+      title: `Галерея · ширина ${width}%`, onclick: field => gallery(field, width),
+    })),
+    { title: 'С подписью', onclick: field => gallery(field, 100, 'caption') },
+    { title: 'Под спойлером', onclick: field => gallery(field, 100, 'spoiler') },
+  ];
+
+  const maps = [
+    ['GEO', (lat, lon) => `geo:${lat},${lon}?q=${lat},${lon}`],
+    ['Google Maps', (lat, lon) => `https://www.google.com/maps?q=${lat},${lon}`],
+    ['Яндекс Карты', (lat, lon) => `https://yandex.ru/maps/?pt=${lon},${lat}&amp;z=16`],
+    ['OpenStreetMap', (lat, lon) => `https://www.openstreetmap.org/?mlat=${lat}&amp;mlon=${lon}#map=16/${lat}/${lon}`],
+    ['Только координаты', null],
+  ].map(([title, link]) => ({
+    title,
+    onclick(field) {
+      const text = selected(field) || prompt('Широта, долгота', '53.596721, 19.568342');
+      if (!text) return;
+      const pair = text.trim().match(/^([+-]?\d+(?:[.,]\d+)?)(?:\s*[,;]\s*|\s+)([+-]?\d+(?:[.,]\d+)?)$/);
+      const [lat, lon] = pair ? pair.slice(1).map(s => s.replace(',', '.').replace(/^\+/, '')) : [];
+      if (!pair || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        alert('Проверьте координаты. Широта от −90 до 90, долгота от −180 до 180.');
+        return;
+      }
+      const label = lat + ', ' + lon;
+      replaceText(field, () => link ? `<a href="${link(lat, lon)}">${label}</a>` : label);
+    },
+  }));
 
   const buttons = [];
   buttons.push({
@@ -141,17 +317,17 @@
   buttons.push({
     title: 'Выравнивание по центру',
     icon: 'fa-align-center',
-    template: '<p style="color:yellow; text-align: center;">$selection</p>',
+    onclick: field => align(field, 'center'),
   });
   buttons.push({
     title: 'Выравнивание по правому краю',
     icon: 'fa-align-right',
-    template: '<p style="color:yellow; text-align: right;">$selection</p>',
+    onclick: field => align(field, 'right'),
   });
   buttons.push({
     title: 'Выравнивание по ширине',
     icon: 'fa-align-justify',
-    template: '<p style="color:yellow; text-align: justify;">$selection</p>',
+    onclick: field => align(field, 'justify'),
   });
   buttons.push({
     title: 'Спойлер',
@@ -235,19 +411,19 @@
     ['#FF00FF', 'Фуксия'],
     ['#00FFFF', 'Аква'],
   ];
-  function createColorPicker(textarea) {
+  function dropdown(textarea, title, icon, items) {
     const wrapper = document.createElement('div');
     wrapper.className = 'en-colors';
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'stylebutton en-color-toggle';
-    toggle.title = 'Цвет текста';
+    toggle.title = title;
     toggle.setAttribute('aria-label', toggle.title);
     toggle.setAttribute('aria-expanded', 'false');
-    toggle.innerHTML = '<i class="fas fa-fill-drip"></i> ▾';
+    toggle.innerHTML = `<i class="fas ${icon}"></i> ▾`;
 
     const palette = document.createElement('div');
-    palette.className = 'en-palette';
+    palette.className = items ? 'en-palette en-tools' : 'en-palette';
     palette.hidden = true;
     wrapper.append(toggle, palette);
 
@@ -289,6 +465,20 @@
       document.addEventListener('keydown', escape);
     };
 
+    if (items) {
+      for (const item of items) {
+        const action = document.createElement('button');
+        action.type = 'button';
+        action.textContent = item.title;
+        action.onclick = () => {
+          close();
+          item.onclick(textarea);
+        };
+        palette.append(action);
+      }
+      return wrapper;
+    }
+
     for (const [color, name] of colors) {
       const swatch = document.createElement('button');
       swatch.type = 'button';
@@ -317,6 +507,19 @@
 © 2019 Viruss // Refactoring - OldBuddy // arena.en.cx`),
   };
 
+  // Encounter may load its bundled toolbar before or after this script.
+  function hideLegacyPanel(toolbar) {
+    for (const neighbor of [toolbar.previousElementSibling, toolbar.nextElementSibling]) {
+      if (!neighbor || neighbor.tagName !== 'DIV' || neighbor.classList.contains('buttonPanel')) continue;
+      const controls = [...neighbor.children];
+      if (controls.length < 10 || !controls.every(el => el.matches('div.stylebutton, div.stylebuttonico'))) continue;
+      const titles = controls.map(el => el.title);
+      if (['Тег переноса строки', 'Выравнивание по центру', 'Форма ответа', 'Info'].every(t => titles.includes(t))) {
+        neighbor.hidden = true;
+      }
+    }
+  }
+
   function initPanels() {
     const fields = document.querySelectorAll('div.enPnl1 > textarea.textarea_blank');
     for (const textarea of fields) {
@@ -324,7 +527,14 @@
       const toolbar = document.createElement('div');
       toolbar.className = 'buttonPanel';
       for (const item of [...buttons, author]) {
-        if (item === author) toolbar.append(createColorPicker(textarea));
+        if (item === author) {
+          toolbar.append(
+            dropdown(textarea, 'Цвет текста', 'fa-fill-drip'),
+            dropdown(textarea, 'Форматирование', 'fa-heading', formatting),
+            dropdown(textarea, 'Галерея', 'fa-photo-film', images),
+            dropdown(textarea, 'Карты', 'fa-map', maps)
+          );
+        }
         const button = document.createElement('div');
         button.title = item.title;
         button.className = item.content ? 'stylebutton' : 'stylebuttonico';
@@ -336,6 +546,9 @@
       }
       textarea.parentNode.before(toolbar);
       textarea.setAttribute('data-en-edit-panel', '');
+      hideLegacyPanel(toolbar);
+      const observer = new MutationObserver(() => hideLegacyPanel(toolbar));
+      observer.observe(toolbar.parentNode, { childList: true });
     }
   }
 
