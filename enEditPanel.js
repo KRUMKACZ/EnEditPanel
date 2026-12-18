@@ -1,7 +1,8 @@
 (() => {
-  const version = 'v 18.12.26.2';
+  const version = '2.0.0';
 
-  if (!document.getElementById('en-edit-panel-styles')) {
+  const oldStyles = document.getElementById('en-edit-panel-styles');
+  if (!oldStyles) {
     document.head.insertAdjacentHTML('beforeend',
       '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/fontawesome.min.css" integrity="sha512-UuQ/zJlbMVAw/UU8vVBhnI4op+/tFOpQZVT+FormmIEhRSCnJWyHiBbEVgM4Uztsht41f3FzVWgLuwzUqOObKw==" crossorigin="anonymous" referrerpolicy="no-referrer" />'
     );
@@ -9,9 +10,60 @@
       '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/solid.min.css" integrity="sha512-Hp+WwK4QdKZk9/W0ViDvLunYjFrGJmNDt6sCflZNkjgvNq9mY+0tMbd6tWMiAlcf1OQyqL4gn2rYp7UsfssZPA==" crossorigin="anonymous" referrerpolicy="no-referrer" />'
     );
 
+  }
+  if (oldStyles?.dataset.eepVersion !== version) {
+    oldStyles?.remove();
     document.head.insertAdjacentHTML('beforeend',
       `
-<style id="en-edit-panel-styles">
+<style id="en-edit-panel-styles" data-eep-version="${version}">
+.eep-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    clear: both;
+    height: auto;
+    overflow: visible;
+    margin-bottom: 4px;
+}
+.eep-toolbar .en-palette[hidden] { display: none; }
+dialog.eep-about {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    box-sizing: border-box;
+    width: min(340px, 92vw);
+    padding: 18px 20px;
+    background: #101914;
+    color: #edf8ef;
+    border: 1px solid #31764b;
+    border-radius: 12px;
+    box-shadow: 0 16px 54px #0009;
+    font: 14px/1.5 Arial, sans-serif;
+    text-align: left;
+}
+.eep-about::backdrop { background: #000a; }
+.eep-about header { display: flex; align-items: center; gap: 10px; }
+.eep-about strong { font-size: 19px; color: white; }
+.eep-about header span { color: #92e8af; }
+.eep-about button {
+    margin-left: auto;
+    background: transparent;
+    color: white;
+    border: 0;
+    font: 24px/30px Arial, sans-serif;
+    cursor: pointer;
+}
+.eep-about dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px 24px;
+    border-top: 1px solid #30513b;
+    margin: 14px 0 0;
+    padding: 16px 0 0;
+}
+.eep-about dt { color: #adc5b5; }
+.eep-about dd { margin: 0; }
+.eep-about a { color: #69ef96; text-decoration: underline; }
 .buttonPanel .stylebutton {
     padding: 0px 7px 0px 7px;
     min-width: 13px;
@@ -46,7 +98,9 @@
     background: transparent;
     height: 29px;
     box-sizing: border-box;
-    font-size: 15px;
+    font: 13px/1.2 Arial, sans-serif;
+    width: auto;
+    white-space: nowrap;
 }
 .buttonPanel .en-palette {
     position: absolute;
@@ -420,7 +474,7 @@
     toggle.title = title;
     toggle.setAttribute('aria-label', toggle.title);
     toggle.setAttribute('aria-expanded', 'false');
-    toggle.innerHTML = `<i class="fas ${icon}"></i> ▾`;
+    toggle.innerHTML = `<i class="fas ${icon}" aria-hidden="true"></i> ${title} ▾`;
 
     const palette = document.createElement('div');
     palette.className = items ? 'en-palette en-tools' : 'en-palette';
@@ -496,26 +550,58 @@
     return wrapper;
   }
 
-  const author = {
-    title: 'Info',
-    icon: 'fa-info',
-    onclick: () =>
-      alert(`EnEditPanel ${version} - панель редактирования заданий игрового движка Encounter.
+  function showAbout() {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'eep-about';
+    dialog.setAttribute('aria-labelledby', 'eep-about-title');
+    dialog.innerHTML = `
+      <header>
+        <strong id="eep-about-title">EnEditPanel</strong>
+        <span>v${version}</span>
+        <button type="button" aria-label="Закрыть" autofocus>×</button>
+      </header>
+      <dl>
+        <dt>Автор</dt><dd>VIRUSS</dd>
+        <dt>Рефакторинг</dt><dd>OldBuddy</dd>
+        <dt>Telegram</dt><dd><a href="https://t.me/free_md" target="_blank" rel="noopener noreferrer">@free_md</a></dd>
+      </dl>`;
+    dialog.querySelector('button').onclick = () => dialog.close();
+    dialog.addEventListener('click', event => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+    });
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
 
-Предложения по улучшению и расширению функционала панели пишем: ТГ: @free_md
+  function aboutButton() {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = 'Об авторе';
+    button.textContent = button.title;
+    button.className = 'stylebutton en-color-toggle';
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.onclick = showAbout;
+    return button;
+  }
 
-© 2019 Viruss // Refactoring - OldBuddy // arena.en.cx`),
-  };
+  // Older builds placed an unversioned toolbar next to the field.
+  function previousPanel(node) {
+    if (!node || node.tagName !== 'DIV') return false;
+    const titles = new Set(Array.from(node.children, button => button.title));
+    return ['Тег переноса строки', 'Выравнивание по центру', 'Форма ответа', 'Info']
+      .every(title => titles.has(title));
+  }
 
-  // Encounter may load its bundled toolbar before or after this script.
   function hideLegacyPanel(toolbar) {
     for (const neighbor of [toolbar.previousElementSibling, toolbar.nextElementSibling]) {
-      if (!neighbor || neighbor.tagName !== 'DIV' || neighbor.classList.contains('buttonPanel')) continue;
-      const controls = [...neighbor.children];
-      if (controls.length < 10 || !controls.every(el => el.matches('div.stylebutton, div.stylebuttonico'))) continue;
-      const titles = controls.map(el => el.title);
-      if (['Тег переноса строки', 'Выравнивание по центру', 'Форма ответа', 'Info'].every(t => titles.includes(t))) {
-        neighbor.hidden = true;
+      let node = neighbor;
+      while (previousPanel(node)) {
+        node.hidden = true;
+        node = neighbor === toolbar.previousElementSibling ? node.previousElementSibling : node.nextElementSibling;
       }
     }
   }
@@ -523,18 +609,22 @@
   function initPanels() {
     const fields = document.querySelectorAll('div.enPnl1 > textarea.textarea_blank');
     for (const textarea of fields) {
-      if (textarea.hasAttribute('data-en-edit-panel')) continue;
+      const container = textarea.parentNode;
+      let previous = container.previousElementSibling;
+      while (previousPanel(previous)) previous = previous.previousElementSibling;
+      if (previous?.dataset.eepVersion === version) continue;
+
       const toolbar = document.createElement('div');
-      toolbar.className = 'buttonPanel';
-      for (const item of [...buttons, author]) {
-        if (item === author) {
-          toolbar.append(
-            dropdown(textarea, 'Цвет текста', 'fa-fill-drip'),
-            dropdown(textarea, 'Форматирование', 'fa-heading', formatting),
-            dropdown(textarea, 'Галерея', 'fa-photo-film', images),
-            dropdown(textarea, 'Карты', 'fa-map', maps)
-          );
-        }
+      toolbar.className = 'buttonPanel eep-toolbar';
+      toolbar.dataset.eepVersion = version;
+      toolbar.append(
+        dropdown(textarea, 'Цвет', 'fa-fill-drip'),
+        dropdown(textarea, 'Формат', 'fa-heading', formatting),
+        dropdown(textarea, 'Галерея', 'fa-photo-film', images),
+        dropdown(textarea, 'Карты', 'fa-map', maps),
+        aboutButton()
+      );
+      for (const item of buttons) {
         const button = document.createElement('div');
         button.title = item.title;
         button.className = item.content ? 'stylebutton' : 'stylebuttonico';
@@ -544,10 +634,14 @@
           : () => applyTemplate(textarea, item.template, item.emptyPlaceholder);
         toolbar.append(button);
       }
-      textarea.parentNode.before(toolbar);
-      textarea.setAttribute('data-en-edit-panel', '');
+      if (previous?.matches('.eep-toolbar[data-eep-version]')) previous.remove();
+      container.before(toolbar);
+      textarea.setAttribute('data-en-edit-panel', version);
       hideLegacyPanel(toolbar);
-      const observer = new MutationObserver(() => hideLegacyPanel(toolbar));
+      const observer = new MutationObserver(() => {
+        if (!toolbar.isConnected) observer.disconnect();
+        else hideLegacyPanel(toolbar);
+      });
       observer.observe(toolbar.parentNode, { childList: true });
     }
   }
