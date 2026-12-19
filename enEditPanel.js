@@ -1,8 +1,8 @@
 (() => {
-  const version = '2.0.0';
+  const version = '2.0.1';
 
-  const oldStyles = document.getElementById('en-edit-panel-styles');
-  if (!oldStyles) {
+  const styleId = 'eep-styles-' + version;
+  if (!document.getElementById(styleId) && !document.getElementById('en-edit-panel-styles')) {
     document.head.insertAdjacentHTML('beforeend',
       '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/fontawesome.min.css" integrity="sha512-UuQ/zJlbMVAw/UU8vVBhnI4op+/tFOpQZVT+FormmIEhRSCnJWyHiBbEVgM4Uztsht41f3FzVWgLuwzUqOObKw==" crossorigin="anonymous" referrerpolicy="no-referrer" />'
     );
@@ -11,11 +11,10 @@
     );
 
   }
-  if (oldStyles?.dataset.eepVersion !== version) {
-    oldStyles?.remove();
+  if (!document.getElementById(styleId)) {
     document.head.insertAdjacentHTML('beforeend',
       `
-<style id="en-edit-panel-styles" data-eep-version="${version}">
+<style id="${styleId}" data-eep-version="${version}">
 .eep-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -63,8 +62,9 @@ dialog.eep-about {
 }
 .eep-about dt { color: #adc5b5; }
 .eep-about dd { margin: 0; }
+.eep-about p { margin: 16px 0 0; color: #edf8ef; }
 .eep-about a { color: #69ef96; text-decoration: underline; }
-.buttonPanel .stylebutton {
+.eep-toolbar .stylebutton {
     padding: 0px 7px 0px 7px;
     min-width: 13px;
     height: 27px;
@@ -76,7 +76,7 @@ dialog.eep-about {
     line-height: 27px;
 }
 
-.buttonPanel .stylebuttonico {
+.eep-toolbar .stylebuttonico {
     padding: 4px 7px 0px 7px;
     height: 23px;
     border: 1px solid #1B7C1F;
@@ -87,11 +87,11 @@ dialog.eep-about {
     line-height: 27px;
 }
 
-.buttonPanel .en-colors {
+.eep-toolbar .en-colors {
     float: left;
     position: relative;
 }
-.buttonPanel .en-color-toggle {
+.eep-toolbar .en-color-toggle {
     display: flex;
     align-items: center;
     gap: 5px;
@@ -102,7 +102,7 @@ dialog.eep-about {
     width: auto;
     white-space: nowrap;
 }
-.buttonPanel .en-palette {
+.eep-toolbar .en-palette {
     position: absolute;
     top: 100%;
     z-index: 1000;
@@ -111,12 +111,12 @@ dialog.eep-about {
     border: 1px solid #1B7C1F;
     box-shadow: 0 3px 8px #0008;
 }
-.buttonPanel .en-palette:not([hidden]) {
+.eep-toolbar .en-palette:not([hidden]) {
     display: grid;
     grid-template-columns: repeat(4, 32px);
     gap: 4px;
 }
-.buttonPanel .en-swatch {
+.eep-toolbar .en-swatch {
     width: 32px;
     height: 32px;
     padding: 0;
@@ -124,10 +124,10 @@ dialog.eep-about {
     border-radius: 3px;
     cursor: pointer;
 }
-.buttonPanel .en-swatch:hover, .buttonPanel .en-swatch:focus {
+.eep-toolbar .en-swatch:hover, .eep-toolbar .en-swatch:focus {
     outline: 2px solid white;
 }
-.buttonPanel .en-tools:not([hidden]) {
+.eep-toolbar .en-tools:not([hidden]) {
     display: flex;
     flex-direction: column;
     width: min(230px, 85vw);
@@ -135,7 +135,7 @@ dialog.eep-about {
     overflow: auto;
     gap: 0;
 }
-.buttonPanel .en-tools button {
+.eep-toolbar .en-tools button {
     background: transparent;
     border: 0;
     color: #e5f4e3;
@@ -144,7 +144,7 @@ dialog.eep-about {
     cursor: pointer;
     font: 14px/1.3 Arial, sans-serif;
 }
-.buttonPanel .en-tools button:hover, .buttonPanel .en-tools button:focus {
+.eep-toolbar .en-tools button:hover, .eep-toolbar .en-tools button:focus {
     background: #205a2a;
     color: white;
 }
@@ -561,10 +561,11 @@ dialog.eep-about {
         <button type="button" aria-label="Закрыть" autofocus>×</button>
       </header>
       <dl>
-        <dt>Автор</dt><dd>VIRUSS</dd>
-        <dt>Рефакторинг</dt><dd>OldBuddy</dd>
-        <dt>Telegram</dt><dd><a href="https://t.me/free_md" target="_blank" rel="noopener noreferrer">@free_md</a></dd>
-      </dl>`;
+        <dt>Автор</dt><dd>VIruss</dd>
+        <dt>Домен</dt><dd><a href="https://arena.en.cx/" target="_blank" rel="noopener noreferrer">arena.en.cx</a></dd>
+        <dt>Панель</dt><dd><a href="https://arena.en.cx/Addons.aspx?aid=17652" target="_blank" rel="noopener noreferrer">Описание EnEditPanel</a></dd>
+      </dl>
+      <p>По вопросам пишите в личные сообщения.</p>`;
     dialog.querySelector('button').onclick = () => dialog.close();
     dialog.addEventListener('click', event => {
       if (event.target !== dialog) return;
@@ -588,34 +589,16 @@ dialog.eep-about {
     return button;
   }
 
-  // Older builds placed an unversioned toolbar next to the field.
-  function previousPanel(node) {
-    if (!node || node.tagName !== 'DIV') return false;
-    const titles = new Set(Array.from(node.children, button => button.title));
-    return ['Тег переноса строки', 'Выравнивание по центру', 'Форма ответа', 'Info']
-      .every(title => titles.has(title));
-  }
-
-  function hideLegacyPanel(toolbar) {
-    for (const neighbor of [toolbar.previousElementSibling, toolbar.nextElementSibling]) {
-      let node = neighbor;
-      while (previousPanel(node)) {
-        node.hidden = true;
-        node = neighbor === toolbar.previousElementSibling ? node.previousElementSibling : node.nextElementSibling;
-      }
-    }
-  }
-
   function initPanels() {
     const fields = document.querySelectorAll('div.enPnl1 > textarea.textarea_blank');
     for (const textarea of fields) {
       const container = textarea.parentNode;
-      let previous = container.previousElementSibling;
-      while (previousPanel(previous)) previous = previous.previousElementSibling;
-      if (previous?.dataset.eepVersion === version) continue;
+      // Only guard against a second load of this exact build on the same field.
+      const marker = Symbol.for('EnEditPanel:' + version);
+      if (textarea[marker]?.isConnected) continue;
 
       const toolbar = document.createElement('div');
-      toolbar.className = 'buttonPanel eep-toolbar';
+      toolbar.className = 'eep-toolbar';
       toolbar.dataset.eepVersion = version;
       toolbar.append(
         dropdown(textarea, 'Цвет', 'fa-fill-drip'),
@@ -634,15 +617,8 @@ dialog.eep-about {
           : () => applyTemplate(textarea, item.template, item.emptyPlaceholder);
         toolbar.append(button);
       }
-      if (previous?.matches('.eep-toolbar[data-eep-version]')) previous.remove();
       container.before(toolbar);
-      textarea.setAttribute('data-en-edit-panel', version);
-      hideLegacyPanel(toolbar);
-      const observer = new MutationObserver(() => {
-        if (!toolbar.isConnected) observer.disconnect();
-        else hideLegacyPanel(toolbar);
-      });
-      observer.observe(toolbar.parentNode, { childList: true });
+      textarea[marker] = toolbar;
     }
   }
 
