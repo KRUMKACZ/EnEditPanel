@@ -1,5 +1,5 @@
 (() => {
-  const version = '2.1.0';
+  const version = '2.1.1';
 
   const styleId = 'eep-styles-' + version;
   if (!document.getElementById(styleId) && !document.getElementById('en-edit-panel-styles')) {
@@ -16,6 +16,7 @@
       `
 <style id="${styleId}" data-eep-version="${version}">
 .eep-toolbar {
+    --eep-text-color: #04FC3E;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -69,7 +70,7 @@ dialog.eep-about {
     min-width: 13px;
     height: 27px;
     border: 1px solid #1B7C1F;
-    color: #04FC3E;
+    color: var(--eep-text-color);
     float: left;
     cursor: pointer;
     font-size: 13px;
@@ -80,7 +81,7 @@ dialog.eep-about {
     padding: 4px 7px 0px 7px;
     height: 23px;
     border: 1px solid #1B7C1F;
-    color: #04FC3E;
+    color: var(--eep-text-color);
     float: left;
     cursor: pointer;
     font-size: 18px;
@@ -148,12 +149,25 @@ dialog.eep-about {
     background: #205a2a;
     color: white;
 }
-.eep-toolbar .eep-count {
-    flex-basis: 100%;
-    padding: 5px 0 2px;
-    color: inherit;
-    opacity: .85;
-    text-align: right;
+.eep-toolbar .eep-count-row {
+    flex: 0 0 100%;
+    min-width: 0;
+    display: flex;
+    justify-content: flex-start;
+    margin-top: 4px;
+}
+.eep-toolbar .eep-count-row .eep-count {
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: 3px 7px;
+    background: #101710;
+    border: 1px solid #1B7C1F;
+    border-radius: 4px;
+    color: var(--eep-text-color);
+    opacity: 1;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
     font: 12px/1.4 Arial, sans-serif;
     font-variant-numeric: tabular-nums;
 }
@@ -812,7 +826,10 @@ dialog.eep-about {
           : () => applyTemplate(textarea, item.template, item.emptyPlaceholder);
         toolbar.append(button);
       }
-      toolbar.append(fieldCounter(textarea));
+      const counterRow = document.createElement('div');
+      counterRow.className = 'eep-count-row';
+      counterRow.append(fieldCounter(textarea));
+      toolbar.append(counterRow);
       container.before(toolbar);
       textarea[marker] = toolbar;
     }
