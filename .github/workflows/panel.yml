@@ -1,0 +1,23 @@
+name: EnEditPanel
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+permissions:
+  contents: read
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          node --check enEditPanel.js
+          for width in 360 1280; do
+            google-chrome --headless --disable-gpu --window-size=$width,800 --virtual-time-budget=3000 --dump-dom "file://$PWD/tests/panel.html" > "$RUNNER_TEMP/panel.html"
+            grep '<output>' "$RUNNER_TEMP/panel.html"
+            grep -q '<output>EEP_OK</output>' "$RUNNER_TEMP/panel.html"
+          done
