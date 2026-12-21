@@ -61,10 +61,13 @@ window.addEventListener('DOMContentLoaded', () => {
   form.elements.amount.value = 20;
   form.elements.unique.checked = form.elements.lower.checked = true;
   form.requestSubmit();
+  check(!form.closest('dialog').open, 'Окно генератора осталось открытым ' + form.querySelector('[role=alert]').textContent);
   const codes = field.value.split('\n');
-  check(codes.length === 20 && new Set(codes).size === 20 && codes.every(code =>
+  check(codes.length === 20, 'Количество кодов ' + codes.length);
+  check(new Set(codes).size === 20, 'Уникальность кодов');
+  check(codes.every(code =>
     code.length === 12 && new Set(code).size === 12 && !/[0Oo1IilL]/.test(code) &&
-    /[A-Z]/.test(code) && /[a-z]/.test(code) && /[0-9]/.test(code)), 'Генератор');
+    /[A-Z]/.test(code) && /[a-z]/.test(code) && /[0-9]/.test(code)), 'Состав кодов ' + codes.map(c => c.length).join(','));
   select('слово');
   const colors = openMenu('Цвет');
   check(colors.children.length === 21, 'Палитра');

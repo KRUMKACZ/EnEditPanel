@@ -548,6 +548,8 @@ dialog.eep-about {
   ];
 
   function generateCodes(field) {
+    const start = field.selectionStart;
+    const end = field.selectionEnd;
     const dialog = document.createElement('dialog');
     dialog.className = 'eep-about eep-generator';
     dialog.setAttribute('aria-label', 'Генератор кодов');
@@ -613,7 +615,10 @@ dialog.eep-about {
         return;
       }
       dialog.close();
-      transform(field, () => [...codes].join('\n'));
+      // Restore the original selection even if the dialog moved focus.
+      const result = [...codes].join('\n');
+      replaceText(field, () => result, start, end);
+      field.setSelectionRange(start, start + result.length);
     };
     dialog.showModal();
   }
