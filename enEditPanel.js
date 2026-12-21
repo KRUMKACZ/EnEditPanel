@@ -1,5 +1,5 @@
 (() => {
-  const version = '2.0.1';
+  const version = '2.1.0';
 
   const styleId = 'eep-styles-' + version;
   if (!document.getElementById(styleId) && !document.getElementById('en-edit-panel-styles')) {
@@ -113,7 +113,7 @@ dialog.eep-about {
 }
 .eep-toolbar .en-palette:not([hidden]) {
     display: grid;
-    grid-template-columns: repeat(4, 32px);
+    grid-template-columns: repeat(7, 32px);
     gap: 4px;
 }
 .eep-toolbar .en-swatch {
@@ -147,6 +147,32 @@ dialog.eep-about {
 .eep-toolbar .en-tools button:hover, .eep-toolbar .en-tools button:focus {
     background: #205a2a;
     color: white;
+}
+.eep-toolbar .eep-count {
+    flex-basis: 100%;
+    padding: 5px 0 2px;
+    color: inherit;
+    opacity: .85;
+    text-align: right;
+    font: 12px/1.4 Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+.eep-generator form { display: grid; gap: 9px; margin: 0; }
+.eep-generator .eep-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.eep-generator label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.eep-generator .eep-numbers label { display: block; min-width: 0; }
+.eep-generator input[type=number] {
+    display: block; box-sizing: border-box; width: 100%; margin-top: 4px;
+    background: #0a110d; color: white; border: 1px solid #47795a; padding: 7px;
+    border-radius: 5px; font-size: 16px;
+}
+.eep-generator input[type=checkbox] { accent-color: #69ef96; margin: 0; }
+.eep-generator small { color: #adc5b5; font-size: 12px; }
+.eep-generator [role=alert] { color: #ffad9e; }
+.eep-generator [role=alert]:empty { display: none; }
+.eep-generator button[type=submit] {
+    margin: 4px 0 0; color: #091a10; background: #69ef96;
+    border-radius: 6px; font: bold 14px/36px Arial, sans-serif;
 }
 </style>`
     );
@@ -452,18 +478,181 @@ dialog.eep-about {
     template: '<span style="color: yellow;"><b>Пример:</b> $selection </span>',
   });
 
+  const translit = {
+    а:'a', б:'b', в:'v', г:'g', д:'d', е:'e', ё:'yo', ж:'zh', з:'z', и:'i', й:'j',
+    к:'k', л:'l', м:'m', н:'n', о:'o', п:'p', р:'r', с:'s', т:'t', у:'u', ф:'f',
+    х:'kh', ц:'ts', ч:'ch', ш:'sh', щ:'shch', ъ:'ʺ', ы:'y', ь:'ʹ', э:'eh', ю:'yu', я:'ya',
+  };
+  const reverseMap = Object.fromEntries(Object.entries(translit).map(([ru, en]) => [en, ru]));
+  const latinPattern = new RegExp(Object.keys(reverseMap).sort((a,b) => b.length - a.length).join('|'), 'gi');
+
+  function romanize(text) {
+    return text.replace(/[а-яё]+/gi, word => {
+      const caps = word.length > 1 && word === word.toUpperCase();
+      return word.replace(/./g, c => {
+        const value = translit[c.toLowerCase()];
+        if (caps) return value.toUpperCase();
+        return c === c.toLowerCase() ? value : value[0].toUpperCase() + value.slice(1);
+      });
+    });
+  }
+
+  function binaryText(text) {
+    const bits = text.replace(/\s/g, '');
+    if (!/^[01]+$/.test(bits) || bits.length % 8) {
+      alert('Нужны группы по 8 нулей и единиц. Пробелы и переносы допустимы.');
+      return null;
+    }
+    const bytes = Uint8Array.from(bits.match(/.{8}/g), byte => parseInt(byte, 2));
+    try {
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+      alert('Последовательность байтов не соответствует UTF-8.');
+      return null;
+    }
+  }
+
+  const graphemes = typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter('ru', { granularity: 'grapheme' }) : null;
+
+  function textAction(title, fn) {
+    return { title, onclick(field) {
+      const text = selected(field);
+      if (!text || /<\/?[a-z][^>]*>/i.test(text)) {
+        alert('Выделите фрагмент текста без HTML-тегов.');
+        field.focus();
+        return;
+      }
+      transform(field, fn);
+    }};
+  }
+
+  const textTools = [
+    textAction('Кириллица → латиница', romanize),
+    textAction('Латиница → кириллица', text => text.replace(latinPattern, token => {
+      const letter = reverseMap[token.toLowerCase()];
+      return token[0] === token[0].toLowerCase() ? letter : letter.toUpperCase();
+    })),
+    textAction('Перевернуть текст', text => (graphemes
+      ? Array.from(graphemes.segment(text), part => part.segment) : Array.from(text)).reverse().join('')),
+    textAction('Текст → двоичный код', text =>
+      Array.from(new TextEncoder().encode(text), byte => byte.toString(2).padStart(8, '0')).join(' ')),
+    textAction('Двоичный код → текст', binaryText),
+    textAction('ВЕРХНИЙ РЕГИСТР', text => text.toUpperCase()),
+    textAction('нижний регистр', text => text.toLowerCase()),
+    textAction('Каждое Слово С Заглавной', text =>
+      text.toLowerCase().replace(/\p{L}[\p{L}\p{M}]*/gu, word => word[0].toUpperCase() + word.slice(1))),
+    textAction('Сменить регистр', text => text.replace(/\p{L}/gu, c =>
+      c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())),
+    { title: 'Генератор кодов…', onclick: generateCodes },
+  ];
+
+  function generateCodes(field) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'eep-about eep-generator';
+    dialog.setAttribute('aria-label', 'Генератор кодов');
+    dialog.innerHTML = `
+      <form>
+        <header><strong>Генератор кодов</strong>
+          <button type="button" aria-label="Закрыть">×</button></header>
+        <div class="eep-numbers">
+          <label>Длина<input type="number" name="size" min="1" max="128" value="8" required autofocus></label>
+          <label>Количество<input type="number" name="amount" min="1" max="100" value="1" required></label>
+        </div>
+        <label><input type="checkbox" name="upper" checked> Заглавные A–Z</label>
+        <label><input type="checkbox" name="lower"> Строчные a–z</label>
+        <label><input type="checkbox" name="digits" checked> Цифры 0–9</label>
+        <label><input type="checkbox" name="clear" checked> Исключить 0, O, o, 1, I, i, l, L</label>
+        <label><input type="checkbox" name="unique"> Без повторов внутри кода</label>
+        <small>Хотя бы один знак из каждой выбранной группы. Каждый код с новой строки.</small>
+        <div role="alert"></div>
+        <button type="submit">Вставить коды</button>
+      </form>`;
+    document.body.append(dialog);
+    const form = dialog.querySelector('form');
+    const error = form.querySelector('[role=alert]');
+    form.querySelector('button').onclick = () => dialog.close();
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    form.onsubmit = event => {
+      event.preventDefault();
+      const f = form.elements;
+      const length = f.size.valueAsNumber;
+      const count = f.amount.valueAsNumber;
+      const groups = [f.upper.checked && 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+        f.lower.checked && 'abcdefghijklmnopqrstuvwxyz', f.digits.checked && '0123456789']
+        .filter(Boolean).map(s => f.clear.checked ? s.replace(/[0Oo1IilL]/g, '') : s);
+      const pool = groups.join('');
+      if (!pool) return error.textContent = 'Выберите буквы или цифры.';
+      if (length < groups.length) return error.textContent = 'Увеличьте длину до ' + groups.length + '.';
+      if (f.unique.checked && length > pool.length) {
+        error.textContent = 'Без повторов доступны максимум ' + pool.length + ' знаков.';
+        return;
+      }
+      const codes = new Set();
+      const random = new Uint32Array(length * 2);
+      for (let attempt = 0; codes.size < count && attempt < count * 30; attempt++) {
+        crypto.getRandomValues(random);
+        let index = 0;
+        const pick = n => Math.floor(random[index++] / 4294967296 * n);
+        const chars = groups.map(group => group[pick(group.length)]);
+        let rest = pool;
+        if (f.unique.checked) for (const c of chars) rest = rest.replace(c, '');
+        while (chars.length < length) {
+          const c = rest[pick(rest.length)];
+          chars.push(c);
+          if (f.unique.checked) rest = rest.replace(c, '');
+        }
+        for (let i = length - 1; i > 0; i--) {
+          const j = pick(i + 1);
+          [chars[i], chars[j]] = [chars[j], chars[i]];
+        }
+        codes.add(chars.join(''));
+      }
+      if (codes.size < count) {
+        error.textContent = 'Мало разных комбинаций. Увеличьте длину или уменьшите количество.';
+        return;
+      }
+      dialog.close();
+      transform(field, () => [...codes].join('\n'));
+    };
+    dialog.showModal();
+  }
+
+  function fieldCounter(field) {
+    const counter = document.createElement('span');
+    counter.className = 'eep-count';
+    function update() {
+      const template = document.createElement('template');
+      template.innerHTML = field.value;
+      const root = template.content;
+      root.querySelectorAll('script,style').forEach(node => node.remove());
+      const images = root.querySelectorAll('img').length;
+      root.querySelectorAll('br,img').forEach(node => node.replaceWith(' '));
+      root.querySelectorAll('p,div,h1,h2,h3,h4,h5,h6,li,tr,td,th,blockquote,section,figure,hr')
+        .forEach(node => node.after(' '));
+      const words = root.textContent.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[-'’][\p{L}\p{N}]+)*/gu);
+      counter.textContent = `Символов: ${Array.from(field.value).length} · Слов: ${words?.length || 0} · Изображений: ${images}`;
+      counter.title = 'Символы с пробелами и HTML. Слова без разметки. Изображения по тегам <img>.';
+    }
+    let timer;
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(update, 100);
+    }
+    field.addEventListener('input', schedule);
+    field.addEventListener('change', schedule);
+    field.form?.addEventListener('reset', schedule);
+    update();
+    return counter;
+  }
+
   const colors = [
-    ['#FFFFFF', 'Белый'],
-    ['#00FF00', 'Лайм'],
-    ['#008000', 'Зеленый'],
-    ['#FF0000', 'Красный'],
-    ['#FF1493', 'Пурпурно-розовый'],
-    ['#FFFF00', 'Желтый'],
-    ['#FFA500', 'Оранжевый'],
-    ['#0000FF', 'Синий'],
-    ['#800080', 'Пурпурный'],
-    ['#FF00FF', 'Фуксия'],
-    ['#00FFFF', 'Аква'],
+    ['white', 'Белый'], ['silver', 'Серебристый'], ['gray', 'Серый'], ['black', 'Чёрный'],
+    ['brown', 'Коричневый'], ['maroon', 'Бордовый'], ['red', 'Красный'],
+    ['orange', 'Оранжевый'], ['gold', 'Золотой'], ['yellow', 'Жёлтый'], ['lime', 'Лайм'],
+    ['green', 'Зелёный'], ['teal', 'Сине-зелёный'], ['aqua', 'Аква'],
+    ['skyblue', 'Небесно-голубой'], ['blue', 'Синий'], ['navy', 'Тёмно-синий'],
+    ['purple', 'Пурпурный'], ['violet', 'Фиолетовый'], ['fuchsia', 'Фуксия'], ['deeppink', 'Ярко-розовый'],
   ];
   function dropdown(textarea, title, icon, items) {
     const wrapper = document.createElement('div');
@@ -537,8 +726,8 @@ dialog.eep-about {
       const swatch = document.createElement('button');
       swatch.type = 'button';
       swatch.className = 'en-swatch';
-      swatch.title = name;
-      swatch.setAttribute('aria-label', name);
+      swatch.title = name + ' · ' + color;
+      swatch.setAttribute('aria-label', swatch.title);
       swatch.style.backgroundColor = color;
       swatch.onclick = () => {
         close();
@@ -603,6 +792,7 @@ dialog.eep-about {
       toolbar.append(
         dropdown(textarea, 'Цвет', 'fa-fill-drip'),
         dropdown(textarea, 'Формат', 'fa-heading', formatting),
+        dropdown(textarea, 'Текст', 'fa-font', textTools),
         dropdown(textarea, 'Галерея', 'fa-photo-film', images),
         dropdown(textarea, 'Карты', 'fa-map', maps),
         aboutButton()
@@ -617,6 +807,7 @@ dialog.eep-about {
           : () => applyTemplate(textarea, item.template, item.emptyPlaceholder);
         toolbar.append(button);
       }
+      toolbar.append(fieldCounter(textarea));
       container.before(toolbar);
       textarea[marker] = toolbar;
     }

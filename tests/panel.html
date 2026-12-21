@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; img-src 'none'">
+<title>EnEditPanel · проверка панели</title>
+<body style="background:#101914;color:white">
+<output>Проверка…</output>
+<form>
+  <div class="enPnl1"><textarea class="textarea_blank"></textarea></div>
+  <div class="enPnl1"><textarea class="textarea_blank"></textarea></div>
+</form>
+<script src="../enEditPanel.js"></script>
+<script src="../enEditPanel.js"></script>
+<script>
+const report = document.querySelector('output');
+window.onerror = message => report.textContent = 'Ошибка ' + message;
+function check(condition, name) {
+  if (!condition) throw Error(name);
+}
+window.addEventListener('DOMContentLoaded', () => {
+  const bars = document.querySelectorAll('.eep-toolbar');
+  check(bars.length === 2, 'Повторное подключение');
+  const field = document.querySelector('textarea');
+  const bar = bars[0];
+  const select = value => {
+    field.value = value;
+    field.select();
+    field.dispatchEvent(new Event('input'));
+  };
+  function openMenu(title) {
+    const button = bar.querySelector('[title="' + title + '"]');
+    button.click();
+    const menu = button.nextElementSibling;
+    const rect = menu.getBoundingClientRect();
+    check(rect.left >= 0 && rect.right <= document.documentElement.clientWidth, title);
+    return menu;
+  }
+  function run(label) {
+    const menu = openMenu('Текст');
+    Array.from(menu.children).find(button => button.textContent === label).click();
+    return field.value;
+  }
+  select('Щука Ёж ЯНА');
+  check(run('Кириллица → латиница') === 'Shchuka Yozh YANA', 'Транслитерация');
+  check(run('Латиница → кириллица') === 'Щука Ёж ЯНА', 'Обратная транслитерация');
+  select('Б👩‍🔬А');
+  check(run('Перевернуть текст') === 'А👩‍🔬Б', 'Эмодзи');
+  check(run('Текст → двоичный код').startsWith('11010000 10010000'), 'UTF-8');
+  check(run('Двоичный код → текст') === 'А👩‍🔬Б', 'Декодирование');
+  select('СлОвО дом');
+  check(run('ВЕРХНИЙ РЕГИСТР') === 'СЛОВО ДОМ', 'Заглавные');
+  check(run('нижний регистр') === 'слово дом', 'Строчные');
+  check(run('Каждое Слово С Заглавной') === 'Слово Дом', 'Заголовок');
+  check(run('Сменить регистр') === 'сЛОВО дОМ', 'Инверсия');
+  run('Генератор кодов…');
+  const form = document.querySelector('dialog form');
+  form.elements.size.value = 1;
+  form.requestSubmit();
+  check(form.querySelector('[role=alert]').textContent && field.value === 'сЛОВО дОМ', 'Проверка длины');
+  form.elements.size.value = 12;
+  form.elements.amount.value = 20;
+  form.elements.unique.checked = form.elements.lower.checked = true;
+  form.requestSubmit();
+  const codes = field.value.split('\n');
+  check(codes.length === 20 && new Set(codes).size === 20 && codes.every(code =>
+    code.length === 12 && new Set(code).size === 12 && !/[0Oo1IilL]/.test(code) &&
+    /[A-Z]/.test(code) && /[a-z]/.test(code) && /[0-9]/.test(code)), 'Генератор');
+  select('слово');
+  const colors = openMenu('Цвет');
+  check(colors.children.length === 21, 'Палитра');
+  colors.querySelector('[title$="· gold"]').click();
+  check(field.value === '<span style="color: gold">слово</span>', 'Именованный цвет');
+  select('<p>Тест и дом</p><p>раз-два</p><IMG src="a"><img><style>word</style>');
+  setTimeout(() => {
+    check(bar.querySelector('.eep-count').textContent ===
+      'Символов: ' + field.value.length + ' · Слов: 4 · Изображений: 2', 'Счётчик');
+    check(bars[1].querySelector('.eep-count').textContent.includes('Слов: 0'), 'Независимые поля');
+    if (!report.textContent.startsWith('Ошибка')) report.textContent = 'EEP_OK';
+  }, 200);
+});
+</script>
+</body>
+</html>
