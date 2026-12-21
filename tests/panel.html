@@ -68,6 +68,13 @@ window.addEventListener('DOMContentLoaded', () => {
   check(codes.every(code =>
     code.length === 12 && new Set(code).size === 12 && !/[0Oo1IilL]/.test(code) &&
     /[A-Z]/.test(code) && /[a-z]/.test(code) && /[0-9]/.test(code)), 'Состав кодов ' + codes.map(c => c.length).join(','));
+  select('До ЗАМЕНА после');
+  field.setSelectionRange(3, 9);
+  run('Генератор кодов…');
+  const next = document.querySelector('dialog[open] form');
+  next.requestSubmit();
+  check(/^До [A-Z0-9]{8} после$/.test(field.value), 'Границы выделения');
+  check(field.selectionStart === 3 && field.selectionEnd === 11, 'Выделение кода');
   select('слово');
   const colors = openMenu('Цвет');
   check(colors.children.length === 21, 'Палитра');
